@@ -1,0 +1,29 @@
+{
+  "name": "gluttony",
+  "version": "0.1.0",
+  "description": "Gluttony: one agent-facing control plane that devours reverse-engineering and rebuild engines (Borer, REA, Ghidra, Craft Anything) behind a single MCP server and CLI.",
+  "type": "module",
+  "bin": {
+    "gluttony": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/cli.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

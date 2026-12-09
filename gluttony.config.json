@@ -1,0 +1,140 @@
+{
+  "$comment": "Each engine is an external tool Gluttony consumes. 'mcp' engines are spawned over stdio and their tools re-exported as <engine>__<tool>. Commands are defaults from each project's README; run `gluttony doctor` to verify them on your machine.",
+  "engines": [
+    {
+      "name": "borer",
+      "kind": "mcp",
+      "description": "Rust binary RE: PE/ELF/Mach-O loading, disassembly, decompilation (x86/ARM/RISC-V), emulation, crypto detection. https://github.com/imjustprism/borer (AGPL-3.0) Install natively with cargo/brew for speed and set command to \"borer\".",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@imjustprism/borer@latest"
+      ],
+      "capabilities": [
+        "binary.load",
+        "disassemble",
+        "decompile",
+        "emulate",
+        "crypto.detect",
+        "signatures"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "rea",
+      "kind": "mcp",
+      "description": "Reverse Engineer Anything: native, JS/Electron, .NET, Android, websites, firmware. https://github.com/morluto/rea (MIT)",
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@latest",
+        "mcp"
+      ],
+      "capabilities": [
+        "analyze.native",
+        "analyze.javascript",
+        "analyze.dotnet",
+        "analyze.android",
+        "analyze.web",
+        "analyze.firmware"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "craft",
+      "kind": "mcp",
+      "description": "Craft Anything: study a site/app/game/file and rebuild it, then verify against the original. https://github.com/storytold/craft-anything (MIT/Apache-2.0) Not on npm: build from source (cargo) so craft-anything-cli is on PATH.",
+      "command": "craft-anything-cli",
+      "args": [
+        "mcp"
+      ],
+      "capabilities": [
+        "study",
+        "rebuild",
+        "verify"
+      ],
+      "enabled": true
+    },
+    {
+      "name": "ghidra",
+      "kind": "builtin",
+      "description": "NSA Ghidra via headless analyzer. Set GHIDRA_INSTALL_DIR. https://github.com/NationalSecurityAgency/ghidra (Apache-2.0)",
+      "capabilities": [
+        "decompile",
+        "functions",
+        "strings",
+        "disassemble"
+      ],
+      "enabled": true
+    }
+  ],
+  "pipelines": [
+    {
+      "name": "triage",
+      "description": "Borer: load a binary, summarize it, list top functions, find crypto constants, decompile the entry point.",
+      "steps": [
+        {
+          "id": "load",
+          "tool": "borer__load_binary",
+          "args": {
+            "path": "{{input.binary}}"
+          }
+        },
+        {
+          "id": "info",
+          "tool": "borer__binary_info"
+        },
+        {
+          "id": "functions",
+          "tool": "borer__functions",
+          "args": {
+            "limit": 25
+          }
+        },
+        {
+          "id": "crypto",
+          "tool": "borer__find_crypto_constants",
+          "optional": true
+        },
+        {
+          "id": "entry",
+          "tool": "borer__decompile",
+          "args": {
+            "address": "{{input.address}}"
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "dissect",
+      "description": "Ghidra: functions + strings + first N decompiled functions (needs GHIDRA_INSTALL_DIR).",
+      "steps": [
+        {
+          "id": "functions",
+          "tool": "ghidra__functions",
+          "args": {
+            "binary": "{{input.binary}}"
+          }
+        },
+        {
+          "id": "strings",
+          "tool": "ghidra__strings",
+          "args": {
+            "binary": "{{input.binary}}"
+          },
+          "optional": true
+        },
+        {
+          "id": "decompiled",
+          "tool": "ghidra__decompile",
+          "args": {
+            "binary": "{{input.binary}}",
+            "limit": "{{input.limit}}"
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}
