@@ -59,7 +59,8 @@ public class GluttonyExport extends GhidraScript {
                 int n = 0;
                 for (Function f : currentProgram.getFunctionManager().getFunctions(true)) {
                     if (monitor.isCancelled() || f.isExternal() || f.isThunk()) continue;
-                    if (only != null && !f.getName().equals(only) && !f.getEntryPoint().toString().equals(only)) continue;
+                    if (only != null && !f.getName().equals(only)
+                            && !normAddr(f.getEntryPoint().toString()).equals(normAddr(only))) continue;
                     if (only == null && n >= limit) break;
                     DecompileResults r = ifc.decompileFunction(f, 60, monitor);
                     String c = r.decompileCompleted() ? r.getDecompiledFunction().getC() : null;
@@ -93,6 +94,14 @@ public class GluttonyExport extends GhidraScript {
         }
         sb.append("]}");
         Files.writeString(out, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    /** "0x00106d30", "00106d30" and "106d30" all compare equal. */
+    private static String normAddr(String s) {
+        String a = s.toLowerCase();
+        if (a.startsWith("0x")) a = a.substring(2);
+        a = a.replaceFirst("^0+(?=.)", "");
+        return a;
     }
 
     private static String q(String s) {

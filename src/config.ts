@@ -30,7 +30,37 @@ export function loadConfig(explicit?: string): GluttonyConfig {
     if (e.kind === "mcp" && !e.command) throw new Error(`${path}: mcp engine "${e.name}" needs a command`);
     names.add(e.name);
   }
+  for (const p of raw.pipelines ?? []) {
+    if (!p.steps?.length && !Object.keys(p.lanes ?? {}).length) {
+      throw new Error(`${path}: pipeline "${p.name}" needs "steps" or "lanes"`);
+    }
+  }
+  for (const e of raw.engines) {
+    if (e.command) e.command = expandVars(e.command);
+    if (e.args) e.args = e.args.map((a) => expandVars(a));
+    if (e.cwd) e.cwd = expandVars(e.cwd);
+    if (e.env) e.env = Object.fromEntries(Object.entries(e.env).map(([k, v]) => [k, expandVars(v)]));
+  }
   return { exposeMode: "lazy", pipelines: [], ...raw };
+}
+
+/**
+ * Expand ${VAR} and ${VAR:-default} from the environment. Defaults may nest
+ * (${A:-${HOME}/x}); the innermost references expand first. "~/" at the start becomes $HOME/.
+ */
+export function expandVars(s: string, env: NodeJS.ProcessEnv = process.env): string {
+  const re = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^${}]*))?\}/g;
+  let prev: string;
+  let out = s;
+  do {
+    prev = out;
+    out = out.replace(re, (_, name: string, dflt?: string) => {
+      const v = env[name];
+      return v !== undefined && v !== "" ? v : (dflt ?? "");
+    });
+  } while (out !== prev);
+  if (out === "~" || out.startsWith("~/")) out = (env.HOME ?? "") + out.slice(1);
+  return out;
 }
 
 export const packageRoot = PACKAGE_ROOT;

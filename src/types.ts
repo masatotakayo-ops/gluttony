@@ -25,11 +25,27 @@ export interface PipelineStep {
   optional?: boolean;
 }
 
+export interface CompareLane {
+  /** Steps run in order on one engine; the last step's output is that engine's answer. */
+  steps: PipelineStep[];
+  /**
+   * Dotted path into the last step's output where the decompiled text lives (e.g. "items.0.c").
+   * Omitted: Gluttony looks for a pseudocode/c/code/text field, or uses the output as text.
+   */
+  extract?: string;
+}
+
 export interface PipelineConfig {
   name: string;
   description?: string;
   inputSchema?: JsonSchema;
-  steps: PipelineStep[];
+  /** Sequential mode: steps run one after another. */
+  steps?: PipelineStep[];
+  /**
+   * Compare mode: one lane per engine, all lanes run concurrently, and their final outputs are
+   * diffed (call targets, string literals, similarity, consensus).
+   */
+  lanes?: Record<string, CompareLane>;
 }
 
 export interface GluttonyConfig {

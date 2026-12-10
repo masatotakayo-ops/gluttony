@@ -21,6 +21,29 @@
       "enabled": true
     },
     {
+      "name": "zword",
+      "kind": "mcp",
+      "description": "Zword: Rust RE engine built for agents. Whole-binary typed C decompilation backed by original bytes; ELF/PE/Mach-O, Apple firmware, .NET, DEX, Java, Wasm; xrefs, classes/vtables, emulation, debugger. https://github.com/sai2fast/zword (Apache-2.0). It reads only files under --import-root: set ZWORD_IMPORT_ROOT to a folder holding just the binaries to analyse.",
+      "command": "zword-mcp",
+      "args": [
+        "--store",
+        "${ZWORD_STORE:-${HOME}/zword/store}",
+        "--import-root",
+        "${ZWORD_IMPORT_ROOT:-${HOME}/zword/samples}"
+      ],
+      "capabilities": [
+        "binary.load",
+        "decompile",
+        "xrefs",
+        "classes",
+        "emulate",
+        "debug",
+        "signatures",
+        "diff"
+      ],
+      "enabled": true
+    },
+    {
       "name": "rea",
       "kind": "mcp",
       "description": "Reverse Engineer Anything: native, JS/Electron, .NET, Android, websites, firmware. https://github.com/morluto/rea (MIT)",
@@ -69,6 +92,104 @@
     }
   ],
   "pipelines": [
+    {
+      "name": "compare",
+      "description": "Decompile one function with Borer, Ghidra, REA and Zword in parallel, then diff calls, strings, constants and similarity. Input: binary, plus function (name) or address (0x...). Engines load PIE binaries at different bases, so per-engine overrides exist: borer_address, ghidra_address, rea_address, zword_address.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "binary"
+        ],
+        "properties": {
+          "binary": {
+            "type": "string"
+          },
+          "function": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "borer_address": {
+            "type": "string"
+          },
+          "ghidra_address": {
+            "type": "string"
+          },
+          "rea_address": {
+            "type": "string"
+          },
+          "zword_address": {
+            "type": "string"
+          }
+        }
+      },
+      "lanes": {
+        "borer": {
+          "steps": [
+            {
+              "id": "load",
+              "tool": "borer__load_binary",
+              "args": {
+                "path": "{{input.binary}}"
+              }
+            },
+            {
+              "id": "decompile",
+              "tool": "borer__decompile",
+              "args": {
+                "address": "{{input.borer_address || input.address || input.function}}"
+              }
+            }
+          ]
+        },
+        "ghidra": {
+          "extract": "items.0.c",
+          "steps": [
+            {
+              "id": "decompile",
+              "tool": "ghidra__decompile",
+              "args": {
+                "binary": "{{input.binary}}",
+                "function": "{{input.ghidra_address || input.address || input.function}}"
+              }
+            }
+          ]
+        },
+        "rea": {
+          "steps": [
+            {
+              "id": "open",
+              "tool": "rea__open_binary",
+              "args": {
+                "path": "{{input.binary}}"
+              }
+            },
+            {
+              "id": "decompile",
+              "tool": "rea__procedure_pseudo_code",
+              "args": {
+                "procedure": "{{input.rea_address || input.address || input.function}}",
+                "detail": "complete"
+              }
+            }
+          ]
+        },
+        "zword": {
+          "steps": [
+            {
+              "id": "decompile",
+              "tool": "zword__decompile",
+              "args": {
+                "path": "{{input.binary}}",
+                "name": "{{input.function}}",
+                "address": "{{input.zword_address || input.address}}"
+              }
+            }
+          ]
+        }
+      }
+    },
     {
       "name": "triage",
       "description": "Borer: load a binary, summarize it, list top functions, find crypto constants, decompile the entry point.",

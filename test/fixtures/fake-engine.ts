@@ -17,7 +17,12 @@ server.registerTool(
 server.registerTool(
   "decompile",
   { description: `Decompile a function (${label})`, inputSchema: { fn: z.string() } },
-  async ({ fn }) => ({ content: [{ type: "text", text: `int ${fn}(void) { return 0; } // ${label}` }] }),
+  async ({ fn }) => {
+    const calls = (process.env.FAKE_CALLS ?? "").split(",").filter(Boolean);
+    const body = calls.map((c) => `  ${c}("hello");`).join("\n");
+    const text = calls.length ? `int ${fn}(void) {\n${body}\n  return 0;\n}` : `int ${fn}(void) { return 0; } // ${label}`;
+    return { content: [{ type: "text", text }] };
+  },
 );
 
 server.registerTool("explode", { description: "Always fails" }, async () => ({

@@ -2,6 +2,8 @@
 import { loadConfig, resolveConfigPath } from "./config.js";
 import { Hub } from "./hub.js";
 import { serve } from "./server.js";
+import { resolve as resolvePath } from "node:path";
+import type { PipelineReport } from "./pipeline.js";
 import { flatten } from "./types.js";
 
 const HELP = `gluttony: one control plane for Borer, REA, Ghidra and Craft Anything
@@ -14,6 +16,8 @@ Usage:
   gluttony call <tool> [json-args]     Call any tool, e.g. gluttony call ghidra__functions '{"binary":"/bin/ls"}'
   gluttony pipelines                   List configured pipelines
   gluttony run <pipeline> [json-input] Run a pipeline
+  gluttony compare <binary> <function> Decompile one function with every engine and diff the results
+                                       (function = name or 0x address; --json for the full report)
 
 Options:
   --config <path>     Config file (default: $GLUTTONY_CONFIG or ./gluttony.config.json)
@@ -25,7 +29,8 @@ function parse(argv: string[]) {
   const opts: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith("--")) opts[a.slice(2)] = argv[++i] ?? "";
+    if (a === "--json") opts.json = "1";
+    else if (a.startsWith("--")) opts[a.slice(2)] = argv[++i] ?? "";
     else pos.push(a);
   }
   return { pos, opts };
@@ -57,7 +62,10 @@ async function main() {
   if (cmd === "pipelines") {
     for (const p of config.pipelines ?? []) {
       console.log(`${p.name}${p.description ? `: ${p.description}` : ""}`);
-      for (const s of p.steps) console.log(`  ${s.id}: ${s.tool}${s.optional ? " (optional)" : ""}`);
+      for (const s of p.steps ?? []) console.log(`  ${s.id}: ${s.tool}${s.optional ? " (optional)" : ""}`);
+      for (const [engine, lane] of Object.entries(p.lanes ?? {})) {
+        console.log(`  [${engine}] ${lane.steps.map((s) => s.tool).join(" -> ")}`);
+      }
     }
     return;
   }
@@ -85,6 +93,25 @@ async function main() {
         const { total, tools } = flatten(r) as { total: number; tools: { name: string; description: string }[] };
         for (const t of tools) console.log(`${t.name}\n    ${t.description.split("\n")[0].slice(0, 140)}`);
         console.log(`\n${total} tools`);
+        break;
+      }
+      case "compare": {
+        const [binary, fn] = rest;
+        if (!binary || !fn) throw new Error("usage: gluttony compare <binary> <function>");
+        const input: Record<string, unknown> = { binary: resolvePath(binary) };
+        if (/^0x[0-9a-f]+$/i.test(fn)) input.address = fn;
+        else input.function = fn;
+        const r = await hub.callTool("gluttony__run_pipeline", { name: opts.pipeline || "compare", input });
+        const report = flatten(r) as PipelineReport;
+        if (opts.json || !report.compare) {
+          console.log(typeof report === "string" ? report : JSON.stringify(report, null, 2));
+        } else {
+          console.log(report.compare.summary);
+          for (const e of report.compare.produced) {
+            console.log(`\n===== ${e} =====\n${report.compare.lanes[e].text!.trim()}`);
+          }
+        }
+        exitCode = r.isError ? 1 : 0;
         break;
       }
       case "describe":
