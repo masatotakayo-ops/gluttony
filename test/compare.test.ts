@@ -27,9 +27,21 @@ int f(void) {
   if (x) { foo((uint64_t)bar(0x1234)); }
   /* baz() */ return sizeof(int) + puts("hi there");
 }`);
-  assert.deepEqual(m.calls, ["bar", "f", "foo", "puts"]);
+  assert.deepEqual(m.calls, ["bar", "foo", "puts"]);
   assert.deepEqual(m.strings, ["hi there"]);
   assert.deepEqual(m.constants, ["0x1234"]);
+});
+
+test("declarations, definitions and pointer args are refs, not calls", () => {
+  const m = analyze(`extern uint64_t sub_4da0(uint64_t, uint64_t);
+uint64_t sub_6d30(uint64_t rdi, void (*)(void) rdx) {
+  x = helper(1);
+  return wrap(2);
+  __libc_start_main(sub_4da0, v2);
+  __x86_system_halt();
+}`);
+  assert.deepEqual(m.calls, ["halt", "helper", "libc_start_main", "wrap"]);
+  assert.deepEqual(m.refs, ["addr:4da0", "addr:6d30"]);
 });
 
 test("extractText finds pseudocode in structured output", () => {
@@ -97,7 +109,7 @@ test("compare pipeline runs lanes in parallel across engines and diffs them", as
   assert.equal(r.isError, false);
   assert.equal(report.status, "ok");
   assert.deepEqual(report.compare.produced.sort(), ["one", "two"]);
-  assert.deepEqual(report.compare.consensusCalls, ["free", "main", "malloc"]);
+  assert.deepEqual(report.compare.consensusCalls, ["free", "malloc"]);
   assert.deepEqual(report.compare.uniqueCalls, { one: ["printf"], two: ["puts"] });
   assert.match(report.compare.unavailable.ghidra, /failed/);
   assert.equal(report.compare.unavailable.broken, "boom");

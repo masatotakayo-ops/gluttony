@@ -17,6 +17,8 @@ export interface LaneMetrics {
   lines: number;
   chars: number;
   calls: string[];
+  /** Functions referenced at all (called, passed as pointers, declared), normalized. */
+  refs: string[];
   strings: string[];
   constants: string[];
 }
@@ -31,6 +33,8 @@ export interface CompareReport {
   consensusCalls: string[];
   /** Calls only one engine saw. */
   uniqueCalls: Record<string, string[]>;
+  /** Auto-named functions (sub_/FUN_...) that 2+ engines mention, even as pointers. */
+  consensusRefs: string[];
   sharedStrings: string[];
   pairs: Array<{ a: string; b: string; callJaccard: number; tokenJaccard: number }>;
   summary: string;
@@ -79,28 +83,49 @@ function stripComments(src: string): string {
  * prefixes and PLT suffixes go, and auto-names (sub_, FUN_, func_0x) become `addr:<hex>`.
  * Engines that load at different image bases will still disagree on auto-named addresses.
  */
+const ALIASES: Record<string, string> = {
+  x86_system_halt: "halt",
+  hlt: "halt",
+  halt: "halt",
+  stack_chk_fail_local: "stack_chk_fail",
+};
+
 export function normalizeCall(name: string): string {
   let n = name.replace(/^(__imp_|_imp_|imp\.|__imp__)/, "").replace(/(@plt|\.plt|@@.*|@\d+)$/, "");
   const auto = n.match(/^(?:sub_|FUN_|func_|fcn\.|loc_)(?:0x)?([0-9a-fA-F]+)$/);
   if (auto) return `addr:${auto[1].replace(/^0+/, "").toLowerCase() || "0"}`;
   n = n.replace(/^_+/, "");
-  return n;
+  return ALIASES[n.toLowerCase()] ?? n;
 }
+
+/**
+ * A declaration or definition, not a call: `type name(...)` followed by `;`, `{` or nothing,
+ * with only type-ish words before the name (no `=`, no `return`).
+ */
+const DECL = /^\s*(?:extern\s+|static\s+|inline\s+)*[A-Za-z_][\w\s*]*?[\s*]([A-Za-z_][\w:$.]*)\s*\((?:[^;=]*)\)\s*(?:;|\{)?\s*$/;
+const NOT_TYPE_PREFIX = /\b(return|case|else|goto|do)\b/;
+const AUTO_NAME = /\b(?:sub_|FUN_|func_0x|fcn\.)[0-9A-Fa-f]+\b/g;
 
 export function analyze(text: string): LaneMetrics {
   const code = stripComments(text);
   const calls = new Set<string>();
-  for (const m of code.matchAll(/\b([A-Za-z_][\w:$.]*)\s*\(/g)) {
-    const raw = m[1];
-    if (NOT_CALLS.has(raw.toLowerCase()) || INT_TYPE.test(raw)) continue;
-    calls.add(normalizeCall(raw));
+  for (const line of code.split("\n")) {
+    const decl = line.match(DECL);
+    const declared = decl && !NOT_TYPE_PREFIX.test(line.slice(0, decl.index! + line.indexOf(decl[1]))) ? decl[1] : undefined;
+    for (const m of line.matchAll(/\b([A-Za-z_][\w:$.]*)\s*\(/g)) {
+      const raw = m[1];
+      if (raw === declared && m.index === line.indexOf(declared)) continue;
+      if (NOT_CALLS.has(raw.toLowerCase()) || INT_TYPE.test(raw)) continue;
+      calls.add(normalizeCall(raw));
+    }
   }
+  const refs = new Set<string>([...code.matchAll(AUTO_NAME)].map((m) => normalizeCall(m[0])));
   const strings = new Set<string>();
   for (const m of code.matchAll(/"((?:[^"\\\n]|\\.){2,})"/g)) strings.add(m[1]);
   const constants = new Set<string>();
   for (const m of code.matchAll(/\b0x([0-9a-fA-F]{3,})\b/g)) constants.add(`0x${m[1].replace(/^0+/, "").toLowerCase()}`);
   const lines = code.split("\n").filter((l) => l.trim()).length;
-  return { lines, chars: text.length, calls: [...calls].sort(), strings: [...strings].sort(), constants: [...constants].sort() };
+  return { lines, chars: text.length, calls: [...calls].sort(), refs: [...refs].sort(), strings: [...strings].sort(), constants: [...constants].sort() };
 }
 
 function tokens(text: string): Set<string> {
@@ -121,6 +146,7 @@ export function compareLanes(lanes: LaneInput[]): CompareReport {
     lanes: {},
     consensusCalls: [],
     uniqueCalls: {},
+    consensusRefs: [],
     sharedStrings: [],
     pairs: [],
     summary: "",
@@ -140,7 +166,9 @@ export function compareLanes(lanes: LaneInput[]): CompareReport {
 
   const callVotes = new Map<string, string[]>();
   const stringVotes = new Map<string, number>();
+  const refVotes = new Map<string, number>();
   for (const [engine, m] of metrics) {
+    for (const r of m.refs) refVotes.set(r, (refVotes.get(r) ?? 0) + 1);
     for (const c of m.calls) callVotes.set(c, [...(callVotes.get(c) ?? []), engine]);
     for (const s of m.strings) stringVotes.set(s, (stringVotes.get(s) ?? 0) + 1);
   }
@@ -149,6 +177,7 @@ export function compareLanes(lanes: LaneInput[]): CompareReport {
     else (report.uniqueCalls[voters[0]] ??= []).push(call);
   }
   report.consensusCalls.sort();
+  report.consensusRefs = [...refVotes].filter(([, n]) => n >= 2).map(([r]) => r).sort();
   report.sharedStrings = [...stringVotes].filter(([, n]) => n >= 2).map(([s]) => s).sort();
 
   const names = [...metrics.keys()];
@@ -180,6 +209,7 @@ function summarize(r: CompareReport, metrics: Map<string, LaneMetrics>): string 
   }
   if (r.produced.length >= 2) {
     rows.push("", `consensus calls (2+ engines): ${r.consensusCalls.join(", ") || "none"}`);
+    if (r.consensusRefs.length) rows.push(`functions both mention: ${r.consensusRefs.join(", ")}`);
     for (const [e, calls] of Object.entries(r.uniqueCalls)) rows.push(`only ${e}: ${calls.join(", ")}`);
     for (const p of r.pairs) rows.push(`${p.a} vs ${p.b}: calls ${p.callJaccard}, tokens ${p.tokenJaccard}`);
   } else if (r.produced.length === 1) {
