@@ -120,6 +120,37 @@ Templates support `||` fallbacks. An argument whose template resolves to nothing
 
 Config strings in `command`, `args`, `env` and `cwd` expand `${VAR}`, `${VAR:-default}` (defaults may nest) and a leading `~/`.
 
+### Example: entry point of `/bin/ls`, four engines
+
+```
+engine     status   ms      lines  calls  strings
+borer      ok       72      4      2      0
+ghidra     ok       16769   7      1      0
+rea        ok       21742   7      1      0
+zword      ok       8       9      2      0
+
+consensus calls (2+ engines): halt, libc_start_main
+functions 2+ engines mention: addr:4da0          <- main, passed to __libc_start_main
+ghidra vs rea: calls 1, tokens 0.833             <- REA decompiles through Ghidra
+```
+
+Borer and Zword emit an explicit `halt`. Ghidra and REA render the same `hlt` as an infinite loop.
+
+## Building engines from source
+
+All four decompiling engines have been built from source and run under Gluttony:
+
+| Engine | Build | Notes |
+|---|---|---|
+| Zword | `cargo install --locked --path . --bin zword --bin zword-mcp` | Pins Rust 1.98.1 in `rust-toolchain.toml` |
+| Craft Anything | `cargo install --locked --path apps/craft-anything-cli` | Rust 1.97+ |
+| Ghidra 12.3 | `gradle -I gradle/support/fetchDependencies.gradle` then `gradle buildGhidra` | JDK 25+ (27 works) and Gradle 9.1+. Unzip `build/dist/ghidra_*.zip` and point `GHIDRA_INSTALL_DIR` at it. Set `JAVA_HOME` to the JDK so `analyzeHeadless` doesn't prompt for one. |
+
+On a network where GitHub release and raw downloads are blocked, Ghidra's dependency fetch can be seeded:
+- Copy the `ghidra-data` files from a git clone of the matching `Ghidra_<version>` tag into `dependencies/downloads/`. The fetch script still checks their SHA-256 hashes.
+- Remove the Z3 entries and the optional `Ghidra/Extensions/SymbolicSummaryZ3` extension.
+- If Maven Central rate-limits you (HTTP 429), run Gradle with `--max-workers=1`.
+
 ## Adding an engine
 
 Any MCP server can become an engine with one config entry:

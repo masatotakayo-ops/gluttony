@@ -44,6 +44,18 @@ uint64_t sub_6d30(uint64_t rdi, void (*)(void) rdx) {
   assert.deepEqual(m.refs, ["addr:4da0", "addr:6d30"]);
 });
 
+test("Ghidra indirect calls and rebased labels line up with other engines", () => {
+  const g = analyze(`(*(code *)PTR___libc_start_main_00122f98)(&LAB_00104da0,param_2);`, 0x100000n);
+  assert.deepEqual(g.calls, ["libc_start_main"]);
+  assert.deepEqual(g.refs, ["addr:4da0"]);
+  const r = compareLanes([
+    { engine: "borer", ms: 1, steps: [], text: "__libc_start_main(sub_4da0, x);" },
+    { engine: "ghidra", ms: 1, steps: [], delta: 0x100000n, text: "(*(code *)PTR___libc_start_main_00122f98)(&LAB_00104da0,p);" },
+  ]);
+  assert.deepEqual(r.consensusCalls, ["libc_start_main"]);
+  assert.deepEqual(r.consensusRefs, ["addr:4da0"]);
+});
+
 test("extractText finds pseudocode in structured output", () => {
   assert.equal(extractText({ items: [{ c: "int a;" }] }, "items.0.c"), "int a;");
   assert.equal(extractText({ result: { pseudocode: "void b(void);", name: "b" } }), "void b(void);");

@@ -103,6 +103,7 @@ export async function runPipeline(p: PipelineConfig, input: Record<string, unkno
         const text = ok ? extractText(last.output, lane.extract) : undefined;
         return {
           engine,
+          delta: laneDelta(input, engine),
           ms: Date.now() - t0,
           steps: r.steps,
           text: text || undefined,
@@ -117,6 +118,17 @@ export async function runPipeline(p: PipelineConfig, input: Record<string, unkno
 
   const r = await runSteps(p.steps ?? [], input, call);
   return { pipeline: p.name, status: r.aborted ? "failed" : r.anyError ? "partial" : "ok", steps: r.steps };
+}
+
+/**
+ * When the caller gives both `address` and `<engine>_address` as hex, their difference is that
+ * engine's image-base offset, so its auto-named addresses can be mapped back for comparison.
+ */
+function laneDelta(input: Record<string, unknown>, engine: string): bigint {
+  const hex = (v: unknown) => (typeof v === "string" && /^0x[0-9a-f]+$/i.test(v) ? BigInt(v) : undefined);
+  const base = hex(input.address);
+  const own = hex(input[`${engine}_address`]);
+  return base !== undefined && own !== undefined ? own - base : 0n;
 }
 
 function errorText(output: unknown): string {

@@ -94,7 +94,7 @@
   "pipelines": [
     {
       "name": "compare",
-      "description": "Decompile one function with Borer, Ghidra, REA and Zword in parallel, then diff calls, strings, constants and similarity. Input: binary, plus function (name) or address (0x...). Engines load PIE binaries at different bases, so per-engine overrides exist: borer_address, ghidra_address, rea_address, zword_address.",
+      "description": "Decompile one function with Borer, Ghidra, REA and Zword in parallel, then diff calls, strings, constants and similarity. Input: binary, plus function (name) or address (0x...). Engines load PIE binaries at different bases, so per-engine overrides exist: borer_address, ghidra_address, rea_address, zword_address (e.g. ghidra_address = address + 0x100000 for a PIE ELF). Given both, Gluttony rebases that engine's auto-named addresses so they line up.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -173,7 +173,8 @@
                 "detail": "complete"
               }
             }
-          ]
+          ],
+          "extract": "normalized_result"
         },
         "zword": {
           "steps": [

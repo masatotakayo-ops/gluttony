@@ -7,6 +7,8 @@
 
 export interface LaneInput {
   engine: string;
+  /** This engine's image base minus the reference engine's; subtracted from its addresses. */
+  delta?: bigint;
   ms: number;
   steps: unknown[];
   text?: string;
@@ -40,7 +42,7 @@ export interface CompareReport {
   summary: string;
 }
 
-const TEXT_KEYS = ["pseudocode", "pseudo_code", "decompilation", "decompiled", "c", "code", "source", "text"];
+const TEXT_KEYS = ["normalized_result", "pseudocode", "pseudo_code", "decompilation", "decompiled", "c", "code", "source", "text"];
 
 /** Find the decompiled text inside a tool's output. */
 export function extractText(output: unknown, path?: string): string {
@@ -90,10 +92,16 @@ const ALIASES: Record<string, string> = {
   stack_chk_fail_local: "stack_chk_fail",
 };
 
-export function normalizeCall(name: string): string {
+export function normalizeCall(name: string, delta = 0n): string {
   let n = name.replace(/^(__imp_|_imp_|imp\.|__imp__)/, "").replace(/(@plt|\.plt|@@.*|@\d+)$/, "");
-  const auto = n.match(/^(?:sub_|FUN_|func_|fcn\.|loc_)(?:0x)?([0-9a-fA-F]+)$/);
-  if (auto) return `addr:${auto[1].replace(/^0+/, "").toLowerCase() || "0"}`;
+  // Ghidra's pointer-to-import: PTR___libc_start_main_00122f98 -> __libc_start_main
+  const ptr = n.match(/^PTR_(.+)_[0-9a-fA-F]{6,}$/);
+  if (ptr) n = ptr[1];
+  const auto = n.match(/^(?:sub_|FUN_|LAB_|func_|fcn\.|loc_)(?:0x)?([0-9a-fA-F]+)$/);
+  if (auto) {
+    const v = BigInt(`0x${auto[1]}`) - delta;
+    return `addr:${(v < 0n ? 0n : v).toString(16)}`;
+  }
   n = n.replace(/^_+/, "");
   return ALIASES[n.toLowerCase()] ?? n;
 }
@@ -104,11 +112,14 @@ export function normalizeCall(name: string): string {
  */
 const DECL = /^\s*(?:extern\s+|static\s+|inline\s+)*[A-Za-z_][\w\s*]*?[\s*]([A-Za-z_][\w:$.]*)\s*\((?:[^;=]*)\)\s*(?:;|\{)?\s*$/;
 const NOT_TYPE_PREFIX = /\b(return|case|else|goto|do)\b/;
-const AUTO_NAME = /\b(?:sub_|FUN_|func_0x|fcn\.)[0-9A-Fa-f]+\b/g;
+const AUTO_NAME = /\b(?:sub_|FUN_|LAB_|func_0x|fcn\.)[0-9A-Fa-f]+\b/g;
+/** Ghidra-style call through a pointer: (*(code *)PTR_foo_00122f98)( */
+const INDIRECT = /\(\s*\*\s*\(\s*code\s*\*\s*\)\s*([A-Za-z_][\w$.]*)\s*\)\s*\(/g;
 
-export function analyze(text: string): LaneMetrics {
+export function analyze(text: string, delta = 0n): LaneMetrics {
   const code = stripComments(text);
   const calls = new Set<string>();
+  for (const m of code.matchAll(INDIRECT)) calls.add(normalizeCall(m[1], delta));
   for (const line of code.split("\n")) {
     const decl = line.match(DECL);
     const declared = decl && !NOT_TYPE_PREFIX.test(line.slice(0, decl.index! + line.indexOf(decl[1]))) ? decl[1] : undefined;
@@ -116,10 +127,10 @@ export function analyze(text: string): LaneMetrics {
       const raw = m[1];
       if (raw === declared && m.index === line.indexOf(declared)) continue;
       if (NOT_CALLS.has(raw.toLowerCase()) || INT_TYPE.test(raw)) continue;
-      calls.add(normalizeCall(raw));
+      calls.add(normalizeCall(raw, delta));
     }
   }
-  const refs = new Set<string>([...code.matchAll(AUTO_NAME)].map((m) => normalizeCall(m[0])));
+  const refs = new Set<string>([...code.matchAll(AUTO_NAME)].map((m) => normalizeCall(m[0], delta)));
   const strings = new Set<string>();
   for (const m of code.matchAll(/"((?:[^"\\\n]|\\.){2,})"/g)) strings.add(m[1]);
   const constants = new Set<string>();
@@ -154,7 +165,7 @@ export function compareLanes(lanes: LaneInput[]): CompareReport {
   const metrics = new Map<string, LaneMetrics>();
   for (const l of lanes) {
     if (l.text) {
-      const m = analyze(l.text);
+      const m = analyze(l.text, l.delta ?? 0n);
       metrics.set(l.engine, m);
       report.produced.push(l.engine);
       report.lanes[l.engine] = { ms: l.ms, metrics: m, text: l.text };
@@ -209,7 +220,7 @@ function summarize(r: CompareReport, metrics: Map<string, LaneMetrics>): string 
   }
   if (r.produced.length >= 2) {
     rows.push("", `consensus calls (2+ engines): ${r.consensusCalls.join(", ") || "none"}`);
-    if (r.consensusRefs.length) rows.push(`functions both mention: ${r.consensusRefs.join(", ")}`);
+    if (r.consensusRefs.length) rows.push(`functions 2+ engines mention: ${r.consensusRefs.join(", ")}`);
     for (const [e, calls] of Object.entries(r.uniqueCalls)) rows.push(`only ${e}: ${calls.join(", ")}`);
     for (const p of r.pairs) rows.push(`${p.a} vs ${p.b}: calls ${p.callJaccard}, tokens ${p.tokenJaccard}`);
   } else if (r.produced.length === 1) {
