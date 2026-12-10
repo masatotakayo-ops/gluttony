@@ -40,7 +40,21 @@ Connect an agent to Gluttony:
 claude mcp add gluttony -- node /path/to/gluttony/dist/cli.js serve
 ```
 
-Enabling every engine:
+Enable every engine with one script (macOS or Linux; on Windows use WSL):
+
+```bash
+./scripts/install-engines.sh
+```
+
+The script:
+- **JDK:** finds a JDK 25+, preferring 27.
+- **Ghidra:** uses `GHIDRA_INSTALL_DIR` if it's 12.2+. Otherwise it downloads the latest release and checks its SHA-256.
+- **Ghidra's Java setting:** sets `JAVA_HOME_OVERRIDE` in Ghidra's `support/launch.properties`, so Ghidra never prompts for Java.
+- **Zword:** installs the prebuilt release, checksum-verified, or builds it with cargo.
+- **Craft Anything:** builds it with cargo.
+- **Environment:** writes `GHIDRA_INSTALL_DIR`, `JAVA_HOME` and `PATH` to `~/.config/gluttony/env.sh` and sources that file from your shell profile.
+
+Re-running it is safe. To do the same by hand:
 - **Borer, REA**: these work out of the box through `npx`. For speed, install Borer natively and set `"command": "borer"`.
 - **Zword**: install a release, or build it with `cargo install --locked --path . --bin zword --bin zword-mcp` (Rust 1.98+). It reads only files under its import root, so put the binaries to analyse in `~/zword/samples` or set `ZWORD_IMPORT_ROOT`. Zword's docs advise against using a home or project directory as the root. `ZWORD_STORE` moves its database, which defaults to `~/zword/store`.
 - **Ghidra**: install Ghidra 12.2+ with JDK 25 and `export GHIDRA_INSTALL_DIR=/path/to/ghidra`. REA's native decompilation uses the same install.
