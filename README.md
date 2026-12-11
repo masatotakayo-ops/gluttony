@@ -23,6 +23,7 @@ One control plane that consumes reverse-engineering and rebuild engines and serv
 | [Zword](https://github.com/sai2fast/zword) | Typed C decompilation backed by the original bytes, for ELF/PE/Mach-O, Apple firmware, .NET, DEX, Java and Wasm; xrefs, C++ classes, emulation, debugger | MCP over stdio (`zword-mcp`) |
 | [REA](https://github.com/morluto/rea) | Native, JavaScript/Electron, .NET, Android, website and firmware analysis: 285 tools | MCP over stdio (`npx rea-agents mcp`) |
 | [Ghidra](https://github.com/NationalSecurityAgency/ghidra) | Functions, decompile to C, strings | Built-in adapter over `analyzeHeadless` + `scripts/ghidra/GluttonyExport.java` |
+| [Rust Anything](https://github.com/erkamyaman/rust-anything) | Port an app to Rust one function at a time, or a whole CLI/server behind a Rust front door. It records the original's behavior and gates the port on every case matching, plus fmt, clippy, tests and `unsafe`/stub checks. Supports TS/JS, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell and Swift: 34 tools | MCP over stdio (`npx rust-anything mcp`) |
 | [Craft Anything](https://github.com/storytold/craft-anything) | Study a site/app/game/file, rebuild it, verify against the original: about 320 tools | MCP over stdio (`craft-anything-cli mcp`) |
 
 Each engine runs as its own process. A missing or crashing engine is reported, and the other engines keep working.
@@ -55,7 +56,7 @@ The script:
 - **Environment:** writes `GHIDRA_INSTALL_DIR`, `JAVA_HOME` and `PATH` to `~/.config/gluttony/env.sh` and sources that file from your shell profile.
 
 Re-running it is safe. To do the same by hand:
-- **Borer, REA**: these work out of the box through `npx`. For speed, install Borer natively and set `"command": "borer"`.
+- **Borer, REA, Rust Anything**: these work out of the box through `npx`. For speed, install Borer natively and set `"command": "borer"`.
 - **Zword**: install a release, or build it with `cargo install --locked --path . --bin zword --bin zword-mcp` (Rust 1.98+). It reads only files under its import root, so put the binaries to analyse in `~/zword/samples` or set `ZWORD_IMPORT_ROOT`. Zword's docs advise against using a home or project directory as the root. `ZWORD_STORE` moves its database, which defaults to `~/zword/store`.
 - **Ghidra**: install Ghidra 12.2+ with JDK 25 and `export GHIDRA_INSTALL_DIR=/path/to/ghidra`. REA's native decompilation uses the same install.
 - **Craft Anything**: build it from source so `craft-anything-cli` is on `PATH`.
@@ -155,6 +156,17 @@ ghidra vs rea: calls 1, tokens 0.833             <- REA decompiles through Ghidr
 ```
 
 Borer and Zword emit an explicit `halt`. Ghidra and REA render the same `hlt` as an infinite loop.
+
+## Porting to Rust
+
+Rust Anything plans and checks ports of source code to Rust. Get a plan with no model and no tokens:
+
+```bash
+gluttony run port-plan '{"root":"/abs/path/to/repo"}'
+gluttony run port-plan '{"root":"/abs/path/to/app","whole_app":true}'   # a CLI or server
+```
+
+For example, on Gluttony's own source it found 11 files in 9 units: 6 ready to port and 3 to port with caution. It suggested starting with `config.ts`, `types.ts`, `compare.ts` and `pipeline.ts`. The porting itself (`rust__go`, `rust__record`, `rust__gate` and the rest) is driven by your agent through the same Gluttony connection.
 
 ## Building engines from source
 

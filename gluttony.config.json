@@ -79,6 +79,28 @@
       "enabled": true
     },
     {
+      "name": "rust",
+      "kind": "mcp",
+      "description": "Rust Anything: port an app to Rust one function at a time (or a whole CLI/server behind a Rust front door) and prove the port behaves like the original: record real behavior, replay it against the port, gate on every case plus fmt/clippy/tests/unsafe/stub checks. TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell, Swift. https://github.com/erkamyaman/rust-anything (MIT). For speed, install natively (cargo install rust-anything, brew install erkamyaman/tap/rust-anything) and set command to \"rust-anything\" with args [\"mcp\"].",
+      "command": "npx",
+      "args": [
+        "-y",
+        "rust-anything@latest",
+        "mcp"
+      ],
+      "capabilities": [
+        "port.rust",
+        "record",
+        "replay",
+        "gate",
+        "analyze",
+        "bench",
+        "app.front-door",
+        "app.lift"
+      ],
+      "enabled": true
+    },
+    {
       "name": "ghidra",
       "kind": "builtin",
       "description": "NSA Ghidra via headless analyzer. Set GHIDRA_INSTALL_DIR. https://github.com/NationalSecurityAgency/ghidra (Apache-2.0)",
@@ -255,6 +277,38 @@
             "limit": "{{input.limit}}"
           },
           "optional": true
+        }
+      ]
+    },
+    {
+      "name": "port-plan",
+      "description": "Rust Anything: plan porting a source repository to Rust (units, port order, risks with file:line, crate fit, best first ports). Input: root (absolute path), optional lang, whole_app (true for a CLI/server port plan).",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "root"
+        ],
+        "properties": {
+          "root": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string"
+          },
+          "whole_app": {
+            "type": "boolean"
+          }
+        }
+      },
+      "steps": [
+        {
+          "id": "plan",
+          "tool": "rust__analyze",
+          "args": {
+            "root": "{{input.root}}",
+            "lang": "{{input.lang}}",
+            "whole_app": "{{input.whole_app}}"
+          }
         }
       ]
     }

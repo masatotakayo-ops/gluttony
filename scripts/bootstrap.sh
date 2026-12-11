@@ -75,7 +75,7 @@ npm install --no-fund --no-audit || fail "npm install failed"
 npm run build || fail "build failed"
 
 # ---------------------------------------------------------------- check
-say "Checking every engine (the first run downloads Borer and REA through npx, so it can take a minute)"
+say "Checking every engine (the first run downloads Borer, REA and Rust Anything through npx, so it can take a minute)"
 node dist/cli.js doctor
 doctor_status=$?
 

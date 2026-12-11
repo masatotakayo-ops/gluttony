@@ -64,9 +64,9 @@ fi
 echo
 
 # ---------------------------------------------------------------- 3. engines start
-echo "3. Engines start (first run may download Borer and REA)"
+echo "3. Engines start (first run may download Borer, REA and Rust Anything)"
 cli doctor >"$WORK/doctor" 2>&1
-for e in borer zword rea craft ghidra; do
+for e in borer zword rea craft rust ghidra; do
   line="$(grep -E "^(OK|FAIL|OFF) +$e " "$WORK/doctor" | head -n1)"
   case "$line" in
     OK*) result PASS "$e starts" "$(echo "$line" | awk '{print $3, $4}')" ;;
@@ -106,6 +106,13 @@ call borer borer__load_binary "{\"path\":\"$BIN\"}" "borer loads a binary"
 call zword zword__inspect_artifact "{\"path\":\"$BIN\"}" "zword inspects a binary"
 call rea rea__open_binary "{\"path\":\"$BIN\"}" "rea opens a binary"
 call craft craft__list_toolsets "{}" "craft lists its toolsets"
+mkdir -p "$WORK/portme" && cp "$WORK/selftest.c" "$WORK/portme/selftest.c"
+if cli call rust__analyze "{\"root\":\"$WORK/portme\",\"lang\":\"c\"}" --only rust >"$WORK/out" && \
+   u="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["summary"]["units"])' "$WORK/out" 2>/dev/null)" && [ "${u:-0}" -gt 0 ]; then
+  result PASS "rust plans a Rust port" "$u units in the test program"
+else
+  result FAIL "rust plans a Rust port" "$(first_err)"
+fi
 if cli call ghidra__functions "{\"binary\":\"$BIN\"}" --only ghidra >"$WORK/out" && \
    n="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["items"]))' "$WORK/out" 2>/dev/null)" && [ "${n:-0}" -gt 0 ]; then
   result PASS "ghidra analyzes a binary" "$n functions, no Java prompt"
@@ -163,7 +170,7 @@ if (Date.now() - t0 > 5000) throw new Error("tools/list took over 5 s");
 const r = await c.callTool({ name: "gluttony__engines", arguments: {} });
 const ready = JSON.parse(r.content[0].text).filter((e) => e.state === "ready").length;
 console.log(`${tools.length} tools exposed, ${ready} engines ready`);
-await c.close(); process.exit(ready >= 5 ? 0 : 1);
+await c.close(); process.exit(ready >= 6 ? 0 : 1);
 ' >"$WORK/out" 2>&1; then result PASS "gluttony serve answers MCP" "$(cat "$WORK/out")"; else result FAIL "gluttony serve answers MCP" "$(first_err)"; fi
 if have claude; then
   if claude mcp get gluttony >"$WORK/out" 2>&1; then result PASS "Registered in Claude Code" "claude mcp get gluttony"

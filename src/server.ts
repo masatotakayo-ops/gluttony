@@ -14,7 +14,7 @@ export async function serve(hub: Hub, starting: Promise<void> = Promise.resolve(
     {
       capabilities: { tools: { listChanged: true } },
       instructions:
-        "Gluttony federates reverse-engineering and rebuild engines (Borer, Zword, REA, Ghidra, Craft Anything). " +
+        "Gluttony federates reverse-engineering, rebuild and Rust-porting engines (Borer, Zword, REA, Ghidra, Craft Anything, Rust Anything). " +
         "Start with gluttony__engines, find tools with gluttony__search_tools, inspect with gluttony__describe_tool, " +
         "then run them with gluttony__call, gluttony__fanout or gluttony__run_pipeline.",
     },
