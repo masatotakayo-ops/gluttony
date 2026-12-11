@@ -30,4 +30,6 @@ server.registerTool("explode", { description: "Always fails" }, async () => ({
   isError: true,
 }));
 
+const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
+if (delay) await new Promise((r) => setTimeout(r, delay));
 await server.connect(new StdioServerTransport());

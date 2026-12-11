@@ -70,8 +70,8 @@ async function main() {
     return;
   }
 
+  if (cmd === "serve") return serve(hub, hub.start(only));
   await hub.start(only);
-  if (cmd === "serve") return serve(hub);
 
   let exitCode = 0;
   try {

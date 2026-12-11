@@ -167,3 +167,30 @@ test("gluttony serve works as one MCP server end to end", async () => {
     await client.close();
   }
 });
+
+test("serve answers the handshake at once while a slow engine is still starting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gluttony-slow-"));
+  const cfgPath = join(dir, "gluttony.config.json");
+  writeFileSync(
+    cfgPath,
+    JSON.stringify({
+      exposeMode: "lazy",
+      engines: [{ name: "slow", kind: "mcp", command: tsx, args: [fixture], env: { FAKE_LABEL: "slow", FAKE_DELAY_MS: "6000" } }],
+    }),
+  );
+  const client = new Client({ name: "test", version: "0" });
+  const t0 = Date.now();
+  await client.connect(
+    new StdioClientTransport({ command: tsx, args: [join(root, "src", "cli.ts"), "serve", "--config", cfgPath], stderr: "ignore" }),
+  );
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(Date.now() - t0 < 5000, `handshake took ${Date.now() - t0} ms`);
+    assert.ok(tools.some((t) => t.name === "gluttony__engines"));
+    // A call waits for the engine instead of failing.
+    const r = (await client.callTool({ name: "slow__analyze", arguments: { binary: "/x" } })) as { content: { text: string }[] };
+    assert.equal(JSON.parse(r.content[0].text).engine, "slow");
+  } finally {
+    await client.close();
+  }
+});

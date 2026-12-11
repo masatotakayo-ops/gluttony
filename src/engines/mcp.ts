@@ -23,7 +23,8 @@ export class McpEngine implements Engine {
       this.stderrTail = (this.stderrTail + chunk.toString()).slice(-2000);
     });
     const client = new Client({ name: "gluttony", version: "0.1.0" });
-    const timeout = this.config.startupTimeoutMs ?? 60_000;
+    // A first `npx -y pkg@latest` run downloads the package, which can take minutes.
+    const timeout = this.config.startupTimeoutMs ?? (this.config.command === "npx" ? 300_000 : 60_000);
     try {
       await withTimeout(client.connect(transport), timeout, `${this.config.name}: connect`);
       this.tools = await withTimeout(this.listAll(client), timeout, `${this.config.name}: tools/list`);

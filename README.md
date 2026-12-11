@@ -60,6 +60,12 @@ Re-running it is safe. To do the same by hand:
 - **Ghidra**: install Ghidra 12.2+ with JDK 25 and `export GHIDRA_INSTALL_DIR=/path/to/ghidra`. REA's native decompilation uses the same install.
 - **Craft Anything**: build it from source so `craft-anything-cli` is on `PATH`.
 
+Check the whole setup with real calls (26 PASS/WARN/FAIL checks: environment, build, every engine, a four-engine compare, the MCP server, Claude Code registration):
+
+```bash
+bash scripts/selftest.sh
+```
+
 ## Tools the agent sees
 
 By default `exposeMode` is `"lazy"`, so the agent sees 6 meta-tools rather than 600+ engine tools. This keeps its context small:
